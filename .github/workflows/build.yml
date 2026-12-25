@@ -164,7 +164,6 @@ jobs:
               }
           }
           EOF
-
           cat << 'EOF' > app/src/main/java/com/example/downloaderbubble/BubbleService.kt
           package com.example.downloaderbubble
 
@@ -238,66 +237,66 @@ jobs:
                               MotionEvent.ACTION_UP -> {
                                   val diffX = Math.abs(event.rawX - initialTouchX)
                                   val diffY = Math.abs(event.rawY - initialTouchY)
-                        if (diffX < 10 && diffY < 10) {
-                            sendClipboardToTermux()
-                        }
-                        return true
-                    }
-                }
-                return false
-            }
-        })
-        wm.addView(bubble, params)
-    }
+                                  if (diffX < 10 && diffY < 10) {
+                                      sendClipboardToTermux()
+                                  }
+                                  return true
+                              }
+                          }
+                          return false
+                      }
+                  })
+                  wm.addView(bubble, params)
+              }
 
-    private fun sendClipboardToTermux() {
-        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        val clipData = clipboard.primaryClip
-        val url = clipData?.getItemAt(0)?.text?.toString() ?: ""
-        if (!url.startsWith("http")) {
-            Toast.makeText(this, "انسخ رابط الفيديو أولاً!", Toast.LENGTH_SHORT).show()
-            return
-        }
-        Toast.makeText(this, "جاري إرسال الرابط إلى Termux...", Toast.LENGTH_SHORT).show()
-        val intent = Intent("com.termux.RUN_COMMAND").apply {
-            setClassName("com.termux", "com.termux.app.RunCommandService")
-            putExtra("com.termux.RUN_COMMAND_PATH", "/data/data/com.termux/files/usr/bin/python")
-            putExtra("com.termux.RUN_COMMAND_ARGUMENTS", arrayOf("/data/data/com.termux/files/home/videoanalyzer/videoanalyzer.py", url))
-            putExtra("com.termux.RUN_COMMAND_WORKDIR", "/data/data/com.termux/files/home/videoanalyzer")
-            putExtra("com.termux.RUN_COMMAND_BACKGROUND", false)
-        }
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                startForegroundService(intent)
-            } else {
-                startService(intent)
-            }
-        } catch (e: Exception) {
-            Toast.makeText(this, "خطأ في الاتصال بـ Termux: ${e.message}", Toast.LENGTH_LONG).show()
-        }
-    }
+              private fun sendClipboardToTermux() {
+                  val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                  val clipData = clipboard.primaryClip
+                  val url = clipData?.getItemAt(0)?.text?.toString() ?: ""
+                  if (!url.startsWith("http")) {
+                      Toast.makeText(this, "انسخ رابط الفيديو أولاً!", Toast.LENGTH_SHORT).show()
+                      return
+                  }
+                  Toast.makeText(this, "جاري إرسال الرابط إلى Termux...", Toast.LENGTH_SHORT).show()
+                  val intent = Intent("com.termux.RUN_COMMAND").apply {
+                      setClassName("com.termux", "com.termux.app.RunCommandService")
+                      putExtra("com.termux.RUN_COMMAND_PATH", "/data/data/com.termux/files/usr/bin/python")
+                      putExtra("com.termux.RUN_COMMAND_ARGUMENTS", arrayOf("/data/data/com.termux/files/home/videoanalyzer/videoanalyzer.py", url))
+                      putExtra("com.termux.RUN_COMMAND_WORKDIR", "/data/data/com.termux/files/home/videoanalyzer")
+                      putExtra("com.termux.RUN_COMMAND_BACKGROUND", false)
+                  }
+                  try {
+                      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                          startForegroundService(intent)
+                      } else {
+                          startService(intent)
+                      }
+                  } catch (e: Exception) {
+                      Toast.makeText(this, "خطأ في الاتصال بـ Termux: ${e.message}", Toast.LENGTH_LONG).show()
+                  }
+              }
 
-    private fun createNotification(): Notification {
-        val channelId = "bubble_channel"
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(channelId, "Downloader Bubble", NotificationManager.IMPORTANCE_LOW)
-            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
-        }
-        return NotificationCompat.Builder(this, channelId)
-            .setContentTitle("Downloader Bubble يعمل")
-            .setContentText("انسخ أي رابط واضغط على الفقاعة للتحميل")
-            .setSmallIcon(android.R.drawable.stat_sys_download)
-            .build()
-    }
+              private fun createNotification(): Notification {
+                  val channelId = "bubble_channel"
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                      val channel = NotificationChannel(channelId, "Downloader Bubble", NotificationManager.IMPORTANCE_LOW)
+                      getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+                  }
+                  return NotificationCompat.Builder(this, channelId)
+                      .setContentTitle("Downloader Bubble يعمل")
+                      .setContentText("انسخ أي رابط واضغط على الفقاعة للتحميل")
+                      .setSmallIcon(android.R.drawable.stat_sys_download)
+                      .build()
+              }
 
-    override fun onDestroy() {
-        super.onDestroy()
-        if (::bubble.isInitialized) wm.removeView(bubble)
-    }
+              override fun onDestroy() {
+                  super.onDestroy()
+                  if (::bubble.isInitialized) wm.removeView(bubble)
+              }
 
-    override fun onBind(intent: Intent?): IBinder? = null
-}
-EOF
+              override fun onBind(intent: Intent?): IBinder? = null
+          }
+          EOF
 
       - name: Initialize Gradle and Build APK
         run: |
