@@ -81,9 +81,10 @@ jobs:
           }
           EOF
 
-          cat << 'EOF' > app/src/main/AndroidManifest.xml
+          NS_URL="http://android.com"
+          cat << EOF > app/src/main/AndroidManifest.xml
           <?xml version="1.0" encoding="utf-8"?>
-          <manifest xmlns:android="http://android.com">
+          <manifest xmlns:android="$NS_URL">
               <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
               <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
               <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
@@ -163,8 +164,7 @@ jobs:
                   finish()
               }
           }
-          EOF
-          cat << 'EOF' > app/src/main/java/com/example/downloaderbubble/BubbleService.kt
+              cat << 'EOF' > app/src/main/java/com/example/downloaderbubble/BubbleService.kt
           package com.example.downloaderbubble
 
           import android.app.*
@@ -309,3 +309,4 @@ jobs:
         with:
           name: Downloader-Bubble-APK
           path: app/build/outputs/apk/debug/app-debug.apk
+      EOF
