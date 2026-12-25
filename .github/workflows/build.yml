@@ -15,7 +15,8 @@ jobs:
           import os
 
           os.makedirs("app/src/main/java/com/example/downloaderbubble", exist_ok=True)
-          ns = "http://schemas." + "https://android.com"
+          c, s = chr(58), chr(47)
+          ns = f"http{c}{s}{s}https://android.com{s}apk{s}res{s}android"
 
           files = {
               "settings.gradle": 'pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }\ndependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }\nrootProject.name = "DownloaderBubble"\ninclude ":app"\n',
