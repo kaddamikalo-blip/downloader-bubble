@@ -1,42 +1,351 @@
 name: Build APK
-on: [push, workflow_dispatch]
+
+on:
+  push:
+  workflow_dispatch:
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/setup-java@v4
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
         with:
+          distribution: temurin
           java-version: '17'
-          distribution: 'temurin'
 
-      - name: Create and Build
+      - name: Set up Gradle 8.5
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.5'
+
+      - name: Install Android SDK packages
         run: |
-          python3 - << 'PY'
-          import os
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platforms;android-34" "build-tools;34.0.0"
 
-          os.makedirs("app/src/main/java/com/example/downloaderbubble", exist_ok=True)
-          c, s = chr(58), chr(47)
-          ns = f"http{c}{s}{s}https://android.com{s}apk{s}res{s}android"
+      - name: Create project files
+        run: |
+          mkdir -p app/src/main/java/com/example/downloaderbubble
 
-          files = {
-              "settings.gradle": 'pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }\ndependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }\nrootProject.name = "DownloaderBubble"\ninclude ":app"\n',
-              "build.gradle": 'plugins { id "com.android.application" version "8.2.2" apply false; id "org.jetbrains.kotlin.android" version "1.9.22" apply false }\n',
-              "gradle.properties": 'org.gradle.jvmargs=-Xmx2048m\nandroid.useAndroidX=true\n',
-              "app/build.gradle": 'plugins { id "com.android.application"; id "org.jetbrains.kotlin.android" }\nandroid { namespace "com.example.downloaderbubble"; compileSdk 34; defaultConfig { applicationId "com.example.downloaderbubble"; minSdk 24; targetSdk 34; versionCode 1; versionName "1.0" }; compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }; kotlinOptions { jvmTarget = "17" } }\ndependencies { implementation "androidx.core:core-ktx:1.12.0"; implementation "androidx.appcompat:appcompat:1.6.1" }\n',
-              "app/src/main/AndroidManifest.xml": f'<?xml version="1.0" encoding="utf-8"?>\n<manifest xmlns:android="{ns}">\n<uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />\n<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />\n<uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />\n<uses-permission android:name="com.termux.permission.RUN_COMMAND" />\n<application android:allowBackup="true" android:label="Downloader Bubble" android:theme="@style/Theme.AppCompat.Light.NoActionBar">\n<activity android:name=".MainActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter></activity>\n<service android:name=".BubbleService" android:enabled="true" android:exported="false" android:foregroundServiceType="specialUse"><property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="floating_bubble" /></service>\n</application>\n</manifest>\n',
-              "app/src/main/java/com/example/downloaderbubble/MainActivity.kt": 'package com.example.downloaderbubble\nimport android.content.*; import android.content.pm.PackageManager; import android.net.Uri; import android.os.*; import android.provider.Settings; import android.widget.*; import androidx.appcompat.app.AppCompatActivity; import androidx.core.app.ActivityCompat; import androidx.core.content.ContextCompat\nclass MainActivity : AppCompatActivity() {\noverride fun onCreate(savedInstanceState: Bundle?) {\nsuper.onCreate(savedInstanceState)\nval btn = Button(this).apply { text = "تشغيل الفقاعة العائمة"; setOnClickListener { startBubble() } }\nsetContentView(LinearLayout(this).apply { setPadding(50,100,50,50); addView(btn) })\n}\nprivate fun startBubble() {\nif (!Settings.canDrawOverlays(this)) { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))); return }\nval perm = "com.termux.permission.RUN_COMMAND"\nif (ContextCompat.checkSelfPermission(this, perm) != PackageManager.PERMISSION_GRANTED) { ActivityCompat.requestPermissions(this, arrayOf(perm), 101); return }\nval i = Intent(this, BubbleService::class.java)\nif (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)\nfinish()\n}\n}\n',
-              "app/src/main/java/com/example/downloaderbubble/BubbleService.kt": 'package com.example.downloaderbubble\nimport android.app.*; import android.content.*; import android.graphics.*; import android.os.*; import android.view.*; import android.widget.*; import androidx.core.app.NotificationCompat\nclass BubbleService : Service() {\nprivate lateinit var wm: WindowManager; private lateinit var b: TextView\noverride fun onCreate() {\nsuper.onCreate()\nval cid = "bubble"\nif (Build.VERSION.SDK_INT >= 26) getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(cid, "Bubble", NotificationManager.IMPORTANCE_LOW))\nstartForeground(1, NotificationCompat.Builder(this, cid).setContentTitle("Downloader Bubble").setSmallIcon(android.R.drawable.stat_sys_download).build())\nwm = getSystemService(WINDOW_SERVICE) as WindowManager\nb = TextView(this).apply { text = "⬇"; textSize = 24f; setTextColor(Color.WHITE); setBackgroundColor(Color.parseColor("#E91E63")); setPadding(35,25,35,25) }\nval flag = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE\nval p = WindowManager.LayoutParams(-2, -2, flag, 8, -3).apply { gravity = 51; x = 100; y = 300 }\nvar ix = 0; var iy = 0; var tx = 0f; var ty = 0f\nb.setOnTouchListener { _, e ->\nwhen (e.action) {\n0 -> { ix = p.x; iy = p.y; tx = e.rawX; ty = e.rawY; true }\n2 -> { p.x = ix + (e.rawX - tx).toInt(); p.y = iy + (e.rawY - ty).toInt(); wm.updateViewLayout(b, p); true }\n1 -> { if (Math.abs(e.rawX - tx) < 10 && Math.abs(e.rawY - ty) < 10) runTermux(); true }\nelse -> false\n}\n}\nwm.addView(b, p)\n}\nprivate fun runTermux() {\nval cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager\nval url = cm.primaryClip?.getItemAt(0)?.text?.toString() ?: ""\nif (!url.startsWith("http")) { Toast.makeText(this, "انسخ الرابط أولاً", 0).show(); return }\nToast.makeText(this, "جاري التحميل في Termux...", 0).show()\nval i = Intent("com.termux.RUN_COMMAND").apply {\nsetClassName("com.termux", "com.termux.app.RunCommandService")\nputExtra("com.termux.RUN_COMMAND_PATH", "/data/data/com.termux/files/usr/bin/python")\nputExtra("com.termux.RUN_COMMAND_ARGUMENTS", arrayOf("/data/data/com.termux/files/home/videoanalyzer/videoanalyzer.py", url))\nputExtra("com.termux.RUN_COMMAND_WORKDIR", "/data/data/com.termux/files/home/videoanalyzer")\nputExtra("com.termux.RUN_COMMAND_BACKGROUND", false)\n}\ntry { if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i) } catch (e: Exception) { Toast.makeText(this, "خطأ: ${e.message}", 1).show() }\n}\noverride fun onDestroy() { super.onDestroy(); if (::b.isInitialized) wm.removeView(b) }\noverride fun onBind(i: Intent?) = null\n}\n'
+          cat > settings.gradle <<'EOF'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "DownloaderBubble"
+          include ":app"
+          EOF
+
+          cat > build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application' version '8.2.2' apply false
+              id 'org.jetbrains.kotlin.android' version '1.9.22' apply false
+          }
+          EOF
+
+          cat > gradle.properties <<'EOF'
+          org.gradle.jvmargs=-Xmx2048m
+          android.useAndroidX=true
+          android.nonTransitiveRClass=true
+          EOF
+
+          cat > app/build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application'
+              id 'org.jetbrains.kotlin.android'
           }
 
-          for path, content in files.items():
-              with open(path, "w") as f:
-                  f.write(content)
-          PY
-          gradle wrapper --gradle-version 8.5
-          chmod +x gradlew
-          ./gradlew assembleDebug
+          android {
+              namespace 'com.example.downloaderbubble'
+              compileSdk 34
 
-      - uses: actions/upload-artifact@v4
+              defaultConfig {
+                  applicationId 'com.example.downloaderbubble'
+                  minSdk 24
+                  targetSdk 34
+                  versionCode 1
+                  versionName '1.0'
+              }
+
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+
+              kotlinOptions {
+                  jvmTarget = '17'
+              }
+          }
+
+          dependencies {
+              implementation 'androidx.core:core-ktx:1.12.0'
+              implementation 'androidx.appcompat:appcompat:1.6.1'
+          }
+          EOF
+
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+              <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+              <uses-permission android:name="com.termux.permission.RUN_COMMAND" />
+
+              <application
+                  android:allowBackup="true"
+                  android:label="Downloader Bubble"
+                  android:theme="@style/Theme.AppCompat.Light.NoActionBar">
+
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+
+                  <service
+                      android:name=".BubbleService"
+                      android:enabled="true"
+                      android:exported="false"
+                      android:foregroundServiceType="specialUse">
+                      <property
+                          android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                          android:value="floating_bubble" />
+                  </service>
+
+              </application>
+          </manifest>
+          EOF
+
+          cat > app/src/main/java/com/example/downloaderbubble/MainActivity.kt <<'EOF'
+          package com.example.downloaderbubble
+
+          import android.content.Intent
+          import android.content.pm.PackageManager
+          import android.net.Uri
+          import android.os.Build
+          import android.os.Bundle
+          import android.provider.Settings
+          import android.widget.Button
+          import android.widget.LinearLayout
+          import androidx.appcompat.app.AppCompatActivity
+          import androidx.core.app.ActivityCompat
+          import androidx.core.content.ContextCompat
+
+          class MainActivity : AppCompatActivity() {
+
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+
+                  val button = Button(this).apply {
+                      text = "تشغيل الفقاعة العائمة"
+                      setOnClickListener { startBubble() }
+                  }
+
+                  setContentView(LinearLayout(this).apply {
+                      setPadding(50, 100, 50, 50)
+                      addView(button)
+                  })
+              }
+
+              private fun startBubble() {
+                  if (!Settings.canDrawOverlays(this)) {
+                      val intent = Intent(
+                          Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                          Uri.parse("package:$packageName")
+                      )
+                      startActivity(intent)
+                      return
+                  }
+
+                  val perm = "com.termux.permission.RUN_COMMAND"
+                  if (ContextCompat.checkSelfPermission(this, perm) != PackageManager.PERMISSION_GRANTED) {
+                      ActivityCompat.requestPermissions(this, arrayOf(perm), 101)
+                      return
+                  }
+
+                  val intent = Intent(this, BubbleService::class.java)
+                  if (Build.VERSION.SDK_INT >= 26) {
+                      startForegroundService(intent)
+                  } else {
+                      startService(intent)
+                  }
+                  finish()
+              }
+          }
+          EOF
+
+          cat > app/src/main/java/com/example/downloaderbubble/BubbleService.kt <<'EOF'
+          package com.example.downloaderbubble
+
+          import android.app.Notification
+          import android.app.NotificationChannel
+          import android.app.NotificationManager
+          import android.app.Service
+          import android.content.ClipboardManager
+          import android.content.Context
+          import android.content.Intent
+          import android.graphics.Color
+          import android.graphics.PixelFormat
+          import android.os.Build
+          import android.os.IBinder
+          import android.view.Gravity
+          import android.view.MotionEvent
+          import android.view.WindowManager
+          import android.widget.TextView
+          import android.widget.Toast
+          import androidx.core.app.NotificationCompat
+          import kotlin.math.abs
+
+          class BubbleService : Service() {
+
+              private lateinit var windowManager: WindowManager
+              private lateinit var bubble: TextView
+
+              override fun onBind(intent: Intent?): IBinder? = null
+
+              override fun onCreate() {
+                  super.onCreate()
+
+                  val channelId = "bubble"
+                  if (Build.VERSION.SDK_INT >= 26) {
+                      val channel = NotificationChannel(
+                          channelId, "Bubble", NotificationManager.IMPORTANCE_LOW
+                      )
+                      getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+                  }
+
+                  val notification: Notification = NotificationCompat.Builder(this, channelId)
+                      .setContentTitle("Downloader Bubble")
+                      .setSmallIcon(android.R.drawable.stat_sys_download)
+                      .build()
+                  startForeground(1, notification)
+
+                  windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+
+                  bubble = TextView(this).apply {
+                      text = "⬇"
+                      textSize = 24f
+                      setTextColor(Color.WHITE)
+                      setBackgroundColor(Color.parseColor("#E91E63"))
+                      setPadding(35, 25, 35, 25)
+                  }
+
+                  val type = if (Build.VERSION.SDK_INT >= 26) {
+                      WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                  } else {
+                      WindowManager.LayoutParams.TYPE_PHONE
+                  }
+
+                  val params = WindowManager.LayoutParams(
+                      WindowManager.LayoutParams.WRAP_CONTENT,
+                      WindowManager.LayoutParams.WRAP_CONTENT,
+                      type,
+                      WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                      PixelFormat.TRANSLUCENT
+                  ).apply {
+                      gravity = Gravity.TOP or Gravity.START
+                      x = 100
+                      y = 300
+                  }
+
+                  var initialX = 0
+                  var initialY = 0
+                  var touchX = 0f
+                  var touchY = 0f
+
+                  bubble.setOnTouchListener { _, event ->
+                      when (event.action) {
+                          MotionEvent.ACTION_DOWN -> {
+                              initialX = params.x
+                              initialY = params.y
+                              touchX = event.rawX
+                              touchY = event.rawY
+                              true
+                          }
+                          MotionEvent.ACTION_MOVE -> {
+                              params.x = initialX + (event.rawX - touchX).toInt()
+                              params.y = initialY + (event.rawY - touchY).toInt()
+                              windowManager.updateViewLayout(bubble, params)
+                              true
+                          }
+                          MotionEvent.ACTION_UP -> {
+                              if (abs(event.rawX - touchX) < 10 && abs(event.rawY - touchY) < 10) {
+                                  runTermux()
+                              }
+                              true
+                          }
+                          else -> false
+                      }
+                  }
+
+                  windowManager.addView(bubble, params)
+              }
+
+              private fun runTermux() {
+                  val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                  val url = clipboard.primaryClip?.getItemAt(0)?.text?.toString() ?: ""
+
+                  if (!url.startsWith("http")) {
+                      Toast.makeText(this, "انسخ الرابط أولاً", Toast.LENGTH_SHORT).show()
+                      return
+                  }
+
+                  Toast.makeText(this, "جاري التحميل في Termux...", Toast.LENGTH_SHORT).show()
+
+                  val intent = Intent("com.termux.RUN_COMMAND").apply {
+                      setClassName("com.termux", "com.termux.app.RunCommandService")
+                      putExtra("com.termux.RUN_COMMAND_PATH", "/data/data/com.termux/files/usr/bin/python")
+                      putExtra(
+                          "com.termux.RUN_COMMAND_ARGUMENTS",
+                          arrayOf("/data/data/com.termux/files/home/videoanalyzer/videoanalyzer.py", url)
+                      )
+                      putExtra("com.termux.RUN_COMMAND_WORKDIR", "/data/data/com.termux/files/home/videoanalyzer")
+                      putExtra("com.termux.RUN_COMMAND_BACKGROUND", false)
+                  }
+
+                  try {
+                      if (Build.VERSION.SDK_INT >= 26) {
+                          startForegroundService(intent)
+                      } else {
+                          startService(intent)
+                      }
+                  } catch (e: Exception) {
+                      Toast.makeText(this, "خطأ: ${e.message}", Toast.LENGTH_LONG).show()
+                  }
+              }
+
+              override fun onDestroy() {
+                  super.onDestroy()
+                  if (::bubble.isInitialized) {
+                      windowManager.removeView(bubble)
+                  }
+              }
+          }
+          EOF
+
+      - name: Build debug APK
+        run: gradle :app:assembleDebug --no-daemon --stacktrace
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
         with:
           name: Downloader-Bubble-APK
           path: app/build/outputs/apk/debug/app-debug.apk
