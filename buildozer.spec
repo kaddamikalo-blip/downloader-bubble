@@ -3,16 +3,18 @@ title = Constraint Analyzer
 package.name = constraintanalyzer
 package.domain = org.analyzer
 source.dir = .
-source.include_exts = py,png,jpg,kv,atlas,json
+source.include_exts = py,png,jpg,kv,atlas,json,txt
 version = 0.1
-requirements = python3,kivy==2.2.1
+requirements = python3,kivy==2.3.0
 orientation = portrait
 fullscreen = 0
+
 android.permissions = INTERNET
-android.api = 34
+android.api = 33
 android.minapi = 21
 android.ndk = 25b
-android.build_tools_version = 34.0.0
+android.ndk_api = 21
+android.build_tools_version = 33.0.0
 android.accept_sdk_license = True
 android.archs = arm64-v8a
 
