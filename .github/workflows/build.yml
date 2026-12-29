@@ -1,139 +1,35 @@
-import json
-from datetime import datetime
+name: Build Android APK
 
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
 
-class RealTimeConstraintAnalyzer:
+jobs:
+  build:
+    runs-on: ubuntu-latest
 
-    def __init__(self, rules_config):
-        self.rules = rules_config
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
 
-    def analyze_packet(self, raw_data):
-        timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
-        extracted_info = {
-            "timestamp": timestamp,
-            "valid_constraints": [],
-            "violated_constraints": [],
-            "inferences": [],
-        }
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.10'
 
-        if isinstance(raw_data, str):
-            try:
-                data = json.loads(raw_data)
-            except json.JSONDecodeError:
-                return {"error": "تنسيق البيانات غير صالح (ليست JSON)"}
-        else:
-            data = raw_data
+    - name: Install dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y git zip unzip openjdk-17-jdk python3-pip autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 cmake libffi-dev libssl-dev
+        pip install --upgrade pip buildozer cython==0.29.36
 
-        for field, rule in self.rules.items():
-            value = self._get_nested_value(data, field)
+    - name: Build APK with Buildozer
+      run: |
+        buildozer android debug
 
-            if value is None:
-                if rule.get("required", False):
-                    extracted_info["violated_constraints"].append(
-                        f"الحقل الإلزامي '{field}' مفقود"
-                    )
-                continue
-
-            expected_type = rule.get("type")
-            if expected_type and not isinstance(value, expected_type):
-                extracted_info["violated_constraints"].append(
-                    f"خطأ في نوع '{field}': متوقع {expected_type.__name__}"
-                )
-                continue
-
-            min_val = rule.get("min")
-            max_val = rule.get("max")
-
-            if min_val is not None and value < min_val:
-                extracted_info["violated_constraints"].append(
-                    f"'{field}' ({value}) أقل من الحد الأدنى ({min_val})"
-                )
-                if "on_below_min" in rule:
-                    extracted_info["inferences"].append(rule["on_below_min"])
-
-            elif max_val is not None and value > max_val:
-                extracted_info["violated_constraints"].append(
-                    f"'{field}' ({value}) تجاوز الحد الأقصى ({max_val})"
-                )
-                if "on_above_max" in rule:
-                    extracted_info["inferences"].append(rule["on_above_max"])
-
-            else:
-                extracted_info["valid_constraints"].append(f"{field}: {value}")
-                if "on_valid" in rule:
-                    extracted_info["inferences"].append(
-                        rule["on_valid"].format(val=value)
-                    )
-
-        return extracted_info
-
-    def _get_nested_value(self, data, path):
-        keys = path.split(".")
-        for key in keys:
-            if isinstance(data, dict) and key in data:
-                data = data[key]
-            else:
-                return None
-        return data
-from datetime import datetime
-import json
-from analyzer import RealTimeConstraintAnalyzer
-from flask import Flask, jsonify, request
-
-app = Flask(__name__)
-
-# إعدادات القيود والمفادات (يمكنك تعديلها حسب بياناتك)
-RULES_CONFIG = {
-    "session.id": {
-        "required": True,
-        "type": str,
-        "on_valid": "جلسة نشطة: {val}",
-    },
-    "metrics.rate": {
-        "required": True,
-        "type": (int, float),
-        "min": 1.0,
-        "max": 10.0,
-        "on_valid": "المعدل مستقر ({val})",
-        "on_above_max": "تنبيه ذروة: تجاوز الحد الأقصى",
-        "on_below_min": "تنبيه انخفاض: تحت الحد الأدنى",
-    },
-    "latency_ms": {
-        "required": False,
-        "type": int,
-        "max": 200,
-        "on_above_max": "تأخير في الشبكة: البيانات قد تكون غير لحظية",
-    },
-}
-
-analyzer = RealTimeConstraintAnalyzer(RULES_CONFIG)
-LOG_FILE = "live_results.jsonl"
-
-
-def save_log(record):
-    with open(LOG_FILE, "a", encoding="utf-8") as f:
-        f.write(json.dumps(record, ensure_ascii=False) + "\n")
-
-
-@app.route("/webhook", methods=["POST"])
-def receive_data():
-    # استخراج البيانات سواء كانت JSON أو نص خام
-    payload = request.get_json(silent=True) or request.data.decode("utf-8")
-
-    # تنفيذ تحليل القيود والمفادات لحظياً
-    analysis = analyzer.analyze_packet(payload)
-
-    # طباعة النتيجة في الطرفية (Terminal)
-    print(f"\n[{analysis.get('timestamp')}] تحليل حزمة جديدة:")
-    print(json.dumps(analysis, indent=2, ensure_ascii=False))
-
-    # حفظ النتيجة في السجل
-    save_log(analysis)
-
-    return jsonify({"status": "analyzed", "result": analysis}), 200
-
-
-if __name__ == "__main__":
-    print("🚀 خادم التحليل اللحظي يعمل على المنفذ 5000...")
-    app.run(host="0.0.0.0", port=5000, debug=False)
-    
+    - name: Upload APK
+      uses: actions/upload-artifact@v4
+      with:
+        name: app-debug
+        path: bin/*.apk
