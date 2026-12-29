@@ -1,11 +1,15 @@
 import json
 from kivy.app import App
+from kivy.core.window import Window
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.textinput import TextInput
 from kivy.uix.button import Button
 from kivy.uix.label import Label
 from kivy.uix.scrollview import ScrollView
 from analyzer import RealTimeConstraintAnalyzer
+
+# Keep keyboard from hiding the input on Android
+Window.softinput_mode = "below_target"
 
 RULES_CONFIG = {
     "session.id": {
@@ -33,13 +37,16 @@ RULES_CONFIG = {
 
 class AnalyzerApp(App):
     def build(self):
+        self.title = "Constraint Analyzer"
         self.analyzer = RealTimeConstraintAnalyzer(RULES_CONFIG)
+
         layout = BoxLayout(orientation="vertical", padding=15, spacing=10)
 
         self.input_box = TextInput(
-            text='{"session": {"id": "TX-99"}, "metrics": {"rate": 14.5}, "latency_ms": 250}',
+            text='{"session":{"id":"TX-99"},"metrics":{"rate":14.5},"latency_ms":250}',
             size_hint=(1, 0.35),
             multiline=True,
+            font_size=14,
         )
         layout.add_widget(self.input_box)
 
@@ -51,15 +58,19 @@ class AnalyzerApp(App):
         btn.bind(on_press=self.run_analysis)
         layout.add_widget(btn)
 
-        scroll = ScrollView(size_hint=(1, 0.5))
+        scroll = ScrollView(size_hint=(1, 0.5), do_scroll_x=False)
         self.result_label = Label(
             text="Ready for real-time analysis...",
-            size_hint_y=None,
+            size_hint=(1, None),
+            height=40,
             halign="left",
             valign="top",
+            font_size=14,
         )
+        # Essential for proper wrapping inside a ScrollView
         self.result_label.bind(
-            texture_size=lambda instance, value: setattr(instance, "height", value[1])
+            width=lambda inst, w: setattr(inst, "text_size", (w, None)),
+            texture_size=lambda inst, ts: setattr(inst, "height", ts[1]),
         )
         scroll.add_widget(self.result_label)
         layout.add_widget(scroll)
@@ -67,11 +78,12 @@ class AnalyzerApp(App):
         return layout
 
     def run_analysis(self, instance):
-        raw = self.input_box.text
-        res = self.analyzer.analyze_packet(raw)
-        self.result_label.text = json.dumps(res, indent=2, ensure_ascii=False)
+        try:
+            res = self.analyzer.analyze_packet(self.input_box.text)
+            self.result_label.text = json.dumps(res, indent=2, ensure_ascii=False)
+        except Exception as exc:
+            self.result_label.text = f"خطأ غير متوقع: {exc}"
 
 
 if __name__ == "__main__":
     AnalyzerApp().run()
-  
