@@ -36,6 +36,8 @@ jobs:
         pip install --upgrade pip buildozer cython==0.29.36
         mkdir -p ~/.buildozer/android/platform
         ln -s $ANDROID_SDK_ROOT ~/.buildozer/android/platform/android-sdk
+        mkdir -p $ANDROID_SDK_ROOT/tools
+        ln -s $ANDROID_SDK_ROOT/cmdline-tools/latest/bin $ANDROID_SDK_ROOT/tools/bin
 
     - name: Build APK with Buildozer
       run: |
