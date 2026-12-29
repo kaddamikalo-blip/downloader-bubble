@@ -13,8 +13,19 @@ jobs:
     - name: Checkout code
       uses: actions/checkout@v4
 
+    - name: Cache Buildozer
+      uses: actions/cache@v4
+      with:
+        path: |
+          ~/.buildozer
+          ~/.gradle
+        key: buildozer-${{ hashFiles('buildozer.spec') }}
+        restore-keys: buildozer-
+
     - name: Build with Official Kivy Buildozer Image
       uses: docker://kivy/buildozer:latest
+      env:
+        BUILDOZER_WARN_ON_ROOT: "0"
       with:
         args: android debug
 
@@ -23,4 +34,3 @@ jobs:
       with:
         name: app-debug
         path: bin/*.apk
-        
